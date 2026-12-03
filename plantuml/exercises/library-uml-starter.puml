@@ -20,6 +20,52 @@ hide empty members
 ' (Putting the parent/interface on the LEFT of the arrow keeps it on top, which
 '  is the convention used in these notes.)
 
+' ---------------------------------------------------------------------------
+' Step 1 - Nouns -> candidate classes
+' ---------------------------------------------------------------------------
+'   Kept as classes:
+'     item, book, DVD, reference-only item, member, librarian, hold, catalogue
+'   Rejected:
+'     library           - the system as a whole, not a class inside it
+'     title             - attribute of Item
+'     catalogue number  - attribute of Item
+'     member number     - attribute of Member
+'     loan period ("three weeks" / "one week") - attribute value of a
+'                         borrowable item, not a class of its own
+'     late fee          - attribute of Member (just an amount owed)
+'     loan ("on loan")  - state of a borrowable item: who has it and when it
+'                         is due; recorded as fields rather than a class
+'
+' ---------------------------------------------------------------------------
+' Step 2 - Verb phrases -> responsibilities
+' ---------------------------------------------------------------------------
+'   borrow an item                  -> Borrowable (only borrowable items)
+'   know if an item is on loan      -> Borrowable
+'   know the loan period            -> Borrowable
+'   log in with a member number     -> Member
+'   place a hold on an item on loan -> Member starts it; the item records it
+'   add new items to the catalogue  -> Librarian, using Catalogue
+'   waive a member's late fee       -> Librarian, using Member
+'   look up an item by its number   -> Catalogue
+'
+' ---------------------------------------------------------------------------
+' Step 3 - Inheritance vs. interface
+' ---------------------------------------------------------------------------
+'   * Reference-only items cannot be borrowed, so borrow() must not live on
+'     Item. A Borrowable interface is realized only by items that can be
+'     lent out; ReferenceItem extends Item but does not realize it.
+'   * Books and DVDs differ only in their loan period, so the period is a
+'     field (loanPeriodDays) in BorrowableItem. Book and DVD stay as small
+'     subclasses only because the specification names them; each one just
+'     passes its own period (21 or 7 days) to the BorrowableItem constructor.
+'   * Member and Librarian: the specification gives them no shared data
+'     (only members have a member number and a late fee) and no shared
+'     behaviour, so no common supertype is drawn. If we later learn that
+'     librarians also log in, a common "LibraryUser" would be worth adding.
+' ---------------------------------------------------------------------------
+
+' ===== Step 4 - UML class diagram =====
+
 abstract class Item {
   - title : String
   - catalogueNumber : String
@@ -27,19 +73,77 @@ abstract class Item {
   + getCatalogueNumber() : String
 }
 
-' TODO: add boxes for Book and DVD. What differs between them — a whole class,
-'       or just the value of a loan-period field?
+interface Borrowable {
+  + getLoanPeriodDays() : int
+  + isOnLoan() : boolean
+  + borrow(member : Member) : void
+  + placeHold(member : Member) : Hold
+}
 
-' TODO: reference-only items cannot be borrowed at all. Decide how to say that
-'       in the diagram: a subclass, or an interface (e.g. "Borrowable") that
-'       only some items realize?
+abstract class BorrowableItem {
+  - loanPeriodDays : int
+  - borrower : Member
+  - dueDate : LocalDate
+  - holds : List<Hold>
+  + getLoanPeriodDays() : int
+  + isOnLoan() : boolean
+  + borrow(member : Member) : void
+  + placeHold(member : Member) : Hold
+}
 
-' TODO: add Member and Librarian. What do they have in common? Add the common
-'       supertype if you think one is warranted.
+class Book {
+}
 
-' TODO: add whatever represents a hold, and connect it to the classes that need
-'       to know about it.
+class DVD {
+}
 
-' TODO: add the arrows between all of your types.
+class ReferenceItem {
+}
+
+class Member {
+  - memberNumber : String
+  - lateFee : double
+  - holds : List<Hold>
+  + logIn(memberNumber : String) : boolean
+  + placeHold(item : Borrowable) : Hold
+  + getLateFee() : double
+  + waiveLateFee() : void
+}
+
+class Librarian {
+  + addItem(catalogue : Catalogue, item : Item) : void
+  + waiveLateFee(member : Member) : void
+}
+
+class Hold {
+  - member : Member
+  - item : BorrowableItem
+  - placedOn : LocalDate
+}
+
+class Catalogue {
+  - items : List<Item>
+  + addItem(item : Item) : void
+  + findByCatalogueNumber(catalogueNumber : String) : Item
+}
+
+' Generalization: every kind of item is an Item.
+Item <|-- BorrowableItem
+Item <|-- ReferenceItem
+BorrowableItem <|-- Book
+BorrowableItem <|-- DVD
+
+' Realization: only borrowable items can be borrowed.
+Borrowable <|.. BorrowableItem
+
+' Associations.
+Catalogue "1" o-- "*" Item : contains
+BorrowableItem "1" -- "*" Hold : has
+Member "1" -- "*" Hold : places
+BorrowableItem "*" --> "0..1" Member : borrower
+
+' Dependencies: classes that use another one without storing it.
+Librarian ..> Catalogue : adds items to
+Librarian ..> Member : waives late fee of
 
 @enduml
